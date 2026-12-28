@@ -14,13 +14,11 @@
 
 <div class="form-card">
   <form method="POST" action="/">
-    <input type="radio" id="p-redirects" name="policy" value="redirects" {{if eq .Policy "redirects"}}checked{{end}}{{if not .Policy}}checked{{end}}>
-    <input type="radio" id="p-login" name="policy" value="login" {{if eq .Policy "login"}}checked{{end}}>
-    <input type="radio" id="p-api" name="policy" value="api" {{if eq .Policy "api"}}checked{{end}}>
     <div class="type-cards">
-      <label for="p-redirects"><span class="icon">🌊</span><span class="name">Redirects</span><span class="desc">Token bucket · bursty</span></label>
-      <label for="p-login"><span class="icon">🔒</span><span class="name">Login</span><span class="desc">Sliding window · strict</span></label>
-      <label for="p-api"><span class="icon">🔧</span><span class="name">API</span><span class="desc">Sliding window · medium</span></label>
+      {{range .PolicyInfos}}
+      <input type="radio" id="p-{{.Name}}" name="policy" value="{{.Name}}" {{if eq $.Policy .Name}}checked{{end}}>
+      <label for="p-{{.Name}}"><span class="icon">{{.Icon}}</span><span class="name">{{.Name}}</span><span class="desc">{{.Algo}} · limit {{.Limit}}</span></label>
+      {{end}}
     </div>
     <label class="field" for="key">Key (blank = your IP)</label>
     <input type="text" id="key" name="key" placeholder="e.g. 1.2.3.4" value="{{.Key}}">

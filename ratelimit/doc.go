@@ -40,9 +40,12 @@
 // In-memory limiters keep state in the current process; use the Redis-backed
 // limiters (NewRedisFixedWindow, NewRedisSlidingWindow,
 // NewRedisTokenBucket) to share state across instances. Redis limiters use
-// atomic Lua scripts and fail open on Redis errors by default; call
-// SetFailClosed(true) on a Redis limiter to deny requests instead when the
-// store is unavailable.
+// atomic Lua scripts and fail closed on Redis errors by default: requests are
+// denied with 429 + Retry-After when the store is unavailable. Call
+// SetFailOpen(true) (or SetFailClosed(false)) on a Redis limiter to allow
+// requests during an outage instead, with X-RateLimit-Fallback: true. When a
+// PolicySet uses a Redis-backed floor and some policies opt into fail-open,
+// opt the floor into fail-open too, otherwise the floor denies first.
 //
 // # Responses
 //

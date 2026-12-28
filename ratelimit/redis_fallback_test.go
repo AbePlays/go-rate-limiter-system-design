@@ -8,30 +8,67 @@ import (
 )
 
 func deadClient() *redis.Client {
-	return redis.NewClient(&redis.Options{Addr: "localhost:6390"})
+	return redis.NewClient(&redis.Options{
+		Addr:        "localhost:6390",
+		MaxRetries:  -1,
+		DialTimeout: 50 * time.Millisecond,
+	})
 }
 
-func TestRedisFailOpenByDefault(t *testing.T) {
-	r := mustRedisFixed(t, deadClient(), 2, time.Minute)
+func TestRedisFailClosedByDefault(t *testing.T) {
+	client := deadClient()
+	t.Cleanup(func() { _ = client.Close() })
 
-	d := r.Allow("ip")
-	if !d.Allowed || !d.Fallback {
-		t.Fatalf("expected fallback allow, got %+v", d)
+	limiters := []struct {
+		name string
+		l    Limiter
+	}{
+		{"fixed", mustRedisFixed(t, client, 2, time.Minute)},
+		{"sliding", mustRedisSliding(t, client, 2, time.Minute)},
+		{"bucket", mustRedisBucket(t, client, 2, 1)},
 	}
-	if h := Headers(r.Limit(), d); h.Get("X-RateLimit-Fallback") != "true" {
-		t.Fatalf("expected fallback header, got %v", h)
+	for _, tc := range limiters {
+		t.Run(tc.name, func(t *testing.T) {
+			d := tc.l.Allow("ip")
+			if d.Allowed || d.Fallback {
+				t.Fatalf("expected hard deny on store error, got %+v", d)
+			}
+			h := Headers(tc.l.Limit(), d)
+			if h.Get("Retry-After") == "" {
+				t.Fatal("fail-closed deny must carry Retry-After")
+			}
+			if h.Get("X-RateLimit-Fallback") != "" {
+				t.Fatal("fail-closed deny must not set fallback header")
+			}
+		})
 	}
 }
 
-func TestRedisFailClosedOption(t *testing.T) {
-	r := mustRedisFixed(t, deadClient(), 2, time.Minute)
-	r.SetFailClosed(true)
+func TestRedisFailOpenOptIn(t *testing.T) {
+	client := deadClient()
+	t.Cleanup(func() { _ = client.Close() })
 
-	d := r.Allow("ip")
-	if d.Allowed || d.Fallback {
-		t.Fatalf("expected hard deny, got %+v", d)
+	fixed := mustRedisFixed(t, client, 2, time.Minute)
+	fixed.SetFailOpen(true)
+
+	sliding := mustRedisSliding(t, client, 2, time.Minute)
+	sliding.SetFailClosed(false)
+
+	bucket := mustRedisBucket(t, client, 2, 1)
+	bucket.SetFailOpen(true)
+
+	for name, l := range map[string]Limiter{"fixed": fixed, "sliding": sliding, "bucket": bucket} {
+		d := l.Allow("ip")
+		if !d.Allowed || !d.Fallback {
+			t.Fatalf("%s: expected opt-in fallback allow, got %+v", name, d)
+		}
+		if h := Headers(l.Limit(), d); h.Get("X-RateLimit-Fallback") != "true" {
+			t.Fatalf("%s: expected fallback header, got %v", name, h)
+		}
 	}
-	if h := Headers(r.Limit(), d); h.Get("Retry-After") == "" {
-		t.Fatal("fail-closed deny must carry Retry-After")
+
+	fixed.SetFailClosed(true)
+	if d := fixed.Allow("ip"); d.Allowed || d.Fallback {
+		t.Fatalf("SetFailClosed(true) must restore deny, got %+v", d)
 	}
 }

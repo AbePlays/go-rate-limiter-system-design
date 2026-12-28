@@ -3,7 +3,9 @@ package ui
 import (
 	"embed"
 	"html/template"
+	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/AbePlays/go-rate-limiter-system-design/ratelimit"
@@ -19,37 +21,49 @@ var aboutTmpl = template.Must(template.Must(layout.Clone()).ParseFS(files, "abou
 type Handler struct {
 	set      *ratelimit.PolicySet
 	policies []string
+	algos    map[string]string
 }
 
-func New(set *ratelimit.PolicySet, policies []string) *Handler {
-	return &Handler{set: set, policies: policies}
+func New(set *ratelimit.PolicySet, policies []string, algos map[string]string) *Handler {
+	return &Handler{set: set, policies: policies, algos: algos}
 }
 
 type policyInfo struct {
 	Name  string
 	Limit int
 	Algo  string
+	Icon  string
 }
 
-var policyAlgos = map[string]string{
-	"redirects": "token bucket",
-	"login":     "sliding window",
-	"api":       "sliding window",
+var policyIcons = map[string]string{
+	"redirects": "🌊",
+	"login":     "🔒",
+	"api":       "🔧",
 }
 
 func (h *Handler) infos() []policyInfo {
 	infos := make([]policyInfo, 0, len(h.policies))
 	for _, name := range h.policies {
 		limit, _ := h.set.Limit(name)
-		infos = append(infos, policyInfo{name, limit, policyAlgos[name]})
+		algo := strings.ReplaceAll(h.algos[name], "_", " ")
+		icon := policyIcons[name]
+		if icon == "" {
+			icon = "🚦"
+		}
+		infos = append(infos, policyInfo{Name: name, Limit: limit, Algo: algo, Icon: icon})
 	}
 	return infos
 }
 
 func (h *Handler) Demo(w http.ResponseWriter, r *http.Request) {
+	defaultPolicy := ""
+	if len(h.policies) > 0 {
+		defaultPolicy = h.policies[0]
+	}
 	render(demoTmpl, w, map[string]any{
 		"Title":       "Demo",
 		"Policies":    h.policies,
+		"Policy":      defaultPolicy,
 		"PolicyInfos": h.infos(),
 	})
 }
@@ -90,11 +104,15 @@ func (h *Handler) Request(w http.ResponseWriter, r *http.Request) {
 	outs := make([]outcome, 0, n)
 	nowUnix := time.Now().Unix()
 	var limit int
+	fallback := false
 	for range n {
 		d, lim, ok := h.set.Allow(policy, effective, ratelimit.ClientIP(r))
 		if !ok {
 			http.Error(w, "unknown policy", http.StatusBadRequest)
 			return
+		}
+		if d.Fallback {
+			fallback = true
 		}
 		limit = lim
 		resetIn := d.ResetAt - nowUnix
@@ -102,6 +120,9 @@ func (h *Handler) Request(w http.ResponseWriter, r *http.Request) {
 			resetIn = 0
 		}
 		outs = append(outs, outcome{d.Allowed, d.Remaining, d.ResetAt, resetIn, d.RetryAfter})
+	}
+	if fallback {
+		slog.Warn("rate limiter fail-open fallback", "policy", policy, "surface", "demo")
 	}
 
 	admitted := 0

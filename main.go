@@ -21,16 +21,6 @@ import (
 // at 5/s = 300/min), otherwise the floor silently overrides that policy.
 const ipFloorPerMinute = 600
 
-// must keeps the hardcoded policy wiring readable; an invalid policy is a
-// programming error and must fail startup.
-func must[T any](v T, err error) T {
-	if err != nil {
-		slog.Error("invalid policy config", "err", err)
-		os.Exit(1)
-	}
-	return v
-}
-
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
@@ -47,10 +37,13 @@ func main() {
 	ratelimit.SetTrustedProxyHops(hops)
 	slog.Info("client ip resolution", "trusted_proxy_hops", hops)
 
-	set := ratelimit.NewPolicySet(must(ratelimit.NewFixedWindow(ipFloorPerMinute, time.Minute)))
-	set.Add("redirects", must(ratelimit.NewTokenBucket(20, 5)))
-	set.Add("login", must(ratelimit.NewSlidingWindow(5, time.Minute)))
-	set.Add("api", must(ratelimit.NewSlidingWindow(100, time.Minute)))
+	specs, err := parsePolicySpecs(os.Environ())
+	if err != nil {
+		slog.Error("invalid policy config", "err", err)
+		os.Exit(1)
+	}
+
+	var redisClient *redis.Client
 	backend := "in-memory"
 	if url := os.Getenv("REDIS_URL"); url != "" {
 		opt, err := redis.ParseURL(url)
@@ -58,25 +51,29 @@ func main() {
 			slog.Error("bad REDIS_URL", "err", err)
 			os.Exit(1)
 		}
-		client := redis.NewClient(opt)
-		if err := client.Ping(context.Background()).Err(); err != nil {
-			slog.Error("redis unreachable", "err", err)
-			os.Exit(1)
+		redisClient = redis.NewClient(opt)
+		pingCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		err = redisClient.Ping(pingCtx).Err()
+		cancel()
+		if err != nil {
+			// Do not crash-loop when Redis is unreachable at boot: limiters
+			// fail closed by default (or fail open where configured), and the
+			// app recovers when Redis comes back.
+			slog.Warn("redis unreachable at startup; starting with fallback policy", "err", err)
 		}
-		set = ratelimit.NewPolicySet(must(ratelimit.NewRedisFixedWindow(client, ipFloorPerMinute, time.Minute)))
-		set.Add("redirects", must(ratelimit.NewRedisTokenBucket(client, 20, 5)))
-		set.Add("login", must(ratelimit.NewRedisSlidingWindow(client, 5, time.Minute)))
-		set.Add("api", must(ratelimit.NewRedisSlidingWindow(client, 100, time.Minute)))
 		backend = "redis"
 	}
-	slog.Info("policy backend", "backend", backend)
 
-	h := ui.New(set, []string{"redirects", "login", "api"})
+	set, algos, err := buildPolicySet(specs, redisClient)
+	if err != nil {
+		slog.Error("invalid policy config", "err", err)
+		os.Exit(1)
+	}
+	slog.Info("policy backend", "backend", backend, "policies", len(specs))
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", h.Demo)
-	mux.HandleFunc("POST /{$}", h.Request)
-	mux.HandleFunc("GET /about", h.About)
+	h := ui.New(set, policyNames(specs), algos)
+	m := &metrics{}
+	mux := newMux(set, h, m, redisClient)
 
 	port := os.Getenv("PORT")
 	if port == "" {

@@ -9,14 +9,14 @@
     <li>Three algorithms: fixed window, sliding window counter, token bucket</li>
     <li>Per-key rooms with a per-IP floor underneath — deny wins</li>
     <li>Redis shared state via atomic Lua scripts, TTL-bounded keys</li>
-    <li>Fail-open by default, fail-closed where over-admit is unacceptable</li>
+    <li>Fail-closed by default on store errors, per-policy opt-in fail-open</li>
     <li>Standard headers on every response, 429 + Retry-After on deny</li>
+    <li>Per-route env-driven policies, plus /healthz and /metrics</li>
   </ul>
 
   <h2>Planned</h2>
   <ul>
-    <li>Shortener redirect route limited live</li>
-    <li>Per-route env-driven policies</li>
+    <li>Shortener redirect route integration (next)</li>
   </ul>
 
   <h2>Tech stack</h2>

@@ -72,8 +72,8 @@
       background: var(--surface); border: 1px solid var(--border); border-radius: 20px;
       padding: 1.75rem; box-shadow: 0 4px 14px rgba(194,65,12,0.06); margin-bottom: 1.35rem;
     }
-    .type-cards { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem; margin-bottom: 1.5rem; }
-    form > input[type="radio"] { position: absolute; opacity: 0; pointer-events: none; }
+    .type-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-bottom: 1.5rem; }
+    .type-cards input[type="radio"] { position: absolute; opacity: 0; pointer-events: none; }
     .type-cards label {
       display: block; text-align: center; padding: 1.15rem 0.7rem;
       border: 1.5px solid var(--border); border-radius: 16px; background: #faf5ec;
@@ -81,11 +81,9 @@
       margin: 0; text-transform: none; letter-spacing: 0;
     }
     .type-cards label .icon { font-size: 1.6rem; display: block; margin-bottom: 0.4rem; line-height: 1; }
-    .type-cards label .name { font-weight: 700; font-size: 0.9rem; color: var(--text); display: block; }
+    .type-cards label .name { font-weight: 700; font-size: 0.9rem; color: var(--text); display: block; text-transform: capitalize; }
     .type-cards label .desc { font-size: 0.72rem; color: var(--muted); margin-top: 0.2rem; font-weight: 500; display: block; }
-    #p-redirects:checked ~ .type-cards label[for="p-redirects"],
-    #p-login:checked ~ .type-cards label[for="p-login"],
-    #p-api:checked ~ .type-cards label[for="p-api"] {
+    .type-cards input[type="radio"]:checked + label {
       border-color: var(--accent); background: var(--accent-soft);
       box-shadow: 0 0 0 3px rgba(194,65,12,0.15);
     }

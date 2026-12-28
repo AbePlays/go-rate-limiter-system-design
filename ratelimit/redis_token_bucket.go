@@ -49,12 +49,12 @@ return {allowed, tostring(tokens), tostring(now)}
 `)
 
 type RedisTokenBucket struct {
-	client     *redis.Client
-	capacity   float64
-	prefix     string
-	refill     float64
-	now        func() int64
-	failClosed bool
+	client   *redis.Client
+	capacity float64
+	prefix   string
+	refill   float64
+	now      func() int64
+	failOpen bool
 }
 
 // NewRedisTokenBucket leaves now nil: the Redis server clock is used. Tests
@@ -76,7 +76,14 @@ func NewRedisTokenBucket(client *redis.Client, capacity, refill float64) (*Redis
 
 func (r *RedisTokenBucket) Limit() int { return int(r.capacity) }
 
-func (r *RedisTokenBucket) SetFailClosed(v bool) { r.failClosed = v }
+// SetFailOpen controls what Allow returns when Redis is unavailable. The
+// default is fail-closed (deny); SetFailOpen(true) opts into fail-open
+// (allow + X-RateLimit-Fallback) for this limiter.
+func (r *RedisTokenBucket) SetFailOpen(v bool) { r.failOpen = v }
+
+// SetFailClosed is the inverse of SetFailOpen: SetFailClosed(true) is the
+// default fail-closed behavior, and SetFailClosed(false) opts into fail-open.
+func (r *RedisTokenBucket) SetFailClosed(v bool) { r.failOpen = !v }
 
 func (r *RedisTokenBucket) fallback() Decision {
 	now := time.Now().Unix()
@@ -84,7 +91,7 @@ func (r *RedisTokenBucket) fallback() Decision {
 		now = r.now()
 	}
 	wait := int(math.Ceil(1 / r.refill))
-	if r.failClosed {
+	if !r.failOpen {
 		return Decision{Allowed: false, Remaining: 0, ResetAt: now + int64(wait), RetryAfter: wait}
 	}
 	return Decision{Allowed: true, Remaining: int(r.capacity), ResetAt: now + int64(math.Ceil(r.capacity/r.refill)), RetryAfter: 0, Fallback: true}

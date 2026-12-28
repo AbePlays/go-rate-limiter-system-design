@@ -32,12 +32,12 @@ return {count, tostring(now)}
 `)
 
 type RedisFixedWindow struct {
-	client     *redis.Client
-	limit      int
-	prefix     string
-	window     time.Duration
-	now        func() int64
-	failClosed bool
+	client   *redis.Client
+	limit    int
+	prefix   string
+	window   time.Duration
+	now      func() int64
+	failOpen bool
 }
 
 func NewRedisFixedWindow(client *redis.Client, limit int, window time.Duration) (*RedisFixedWindow, error) {
@@ -57,10 +57,17 @@ func NewRedisFixedWindow(client *redis.Client, limit int, window time.Duration) 
 
 func (r *RedisFixedWindow) Limit() int { return r.limit }
 
-func (r *RedisFixedWindow) SetFailClosed(v bool) { r.failClosed = v }
+// SetFailOpen controls what Allow returns when Redis is unavailable. The
+// default is fail-closed (deny); SetFailOpen(true) opts into fail-open
+// (allow + X-RateLimit-Fallback) for this limiter.
+func (r *RedisFixedWindow) SetFailOpen(v bool) { r.failOpen = v }
+
+// SetFailClosed is the inverse of SetFailOpen: SetFailClosed(true) is the
+// default fail-closed behavior, and SetFailClosed(false) opts into fail-open.
+func (r *RedisFixedWindow) SetFailClosed(v bool) { r.failOpen = !v }
 
 func (r *RedisFixedWindow) fallback(windowEnd, now int64) Decision {
-	if r.failClosed {
+	if !r.failOpen {
 		return Decision{Allowed: false, Remaining: 0, ResetAt: windowEnd, RetryAfter: int(windowEnd - now)}
 	}
 	return Decision{Allowed: true, Remaining: r.limit, ResetAt: windowEnd, RetryAfter: 0, Fallback: true}
