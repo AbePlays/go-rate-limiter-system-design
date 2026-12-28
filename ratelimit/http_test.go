@@ -149,3 +149,128 @@ func TestMiddleware(t *testing.T) {
 		t.Fatal("denied request reached the inner handler")
 	}
 }
+
+func TestPolicyMiddlewareWithKeyUsesCallerIdentity(t *testing.T) {
+	set := NewPolicySet(mustFixed(t, 100, time.Minute))
+	set.Add("login", mustFixed(t, 1, time.Minute))
+
+	h := PolicyMiddlewareWithKey(set, "login", func(r *http.Request) string {
+		return r.Header.Get("X-Account")
+	}, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("X-Account", "acct-1")
+	req.Header.Set("api_key", "forged-1")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("first request for acct-1: expected 200, got %d", rec.Code)
+	}
+
+	// Rotating the unverified api_key header must not buy a fresh bucket:
+	// the caller's extractor identifies both requests as acct-1.
+	req = httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("X-Account", "acct-1")
+	req.Header.Set("api_key", "forged-2")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("second request for acct-1 with rotated api_key: expected 429, got %d", rec.Code)
+	}
+}
+
+func TestPolicyMiddlewareWithKeyNilFallsBackToKey(t *testing.T) {
+	set := NewPolicySet(mustFixed(t, 100, time.Minute))
+	set.Add("login", mustFixed(t, 1, time.Minute))
+
+	h := PolicyMiddlewareWithKey(set, "login", nil, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+
+	for _, key := range []string{"a", "b"} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set("api_key", key)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("api_key %q: expected 200, got %d", key, rec.Code)
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("api_key", "a")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("repeated api_key a: expected 429, got %d", rec.Code)
+	}
+}
+
+func TestPolicyMiddlewareWithKeyFloorStillUsesIP(t *testing.T) {
+	set := NewPolicySet(mustFixed(t, 1, time.Minute))
+	set.Add("api", mustFixed(t, 100, time.Minute))
+
+	h := PolicyMiddlewareWithKey(set, "api", func(r *http.Request) string {
+		return r.Header.Get("X-Account")
+	}, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+
+	for i, account := range []string{"acct-1", "acct-2"} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.RemoteAddr = "203.0.113.7:1234"
+		req.Header.Set("X-Account", account)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		want := http.StatusOK
+		if i == 1 {
+			want = http.StatusTooManyRequests
+		}
+		if rec.Code != want {
+			t.Fatalf("request %d (%s): expected %d, got %d", i+1, account, want, rec.Code)
+		}
+	}
+}
+
+func TestMiddlewareWithKey(t *testing.T) {
+	limiter := mustFixed(t, 1, time.Minute)
+	h := MiddlewareWithKey(limiter, func(r *http.Request) string {
+		return r.Header.Get("X-Tenant")
+	}, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+
+	for _, tenant := range []string{"t1", "t2"} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set("X-Tenant", tenant)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("tenant %q: expected 200, got %d", tenant, rec.Code)
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("X-Tenant", "t1")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("repeated tenant t1: expected 429, got %d", rec.Code)
+	}
+}
+
+func TestMiddlewareWithKeyNilFallsBackToClientIP(t *testing.T) {
+	h := MiddlewareWithKey(mustFixed(t, 1, time.Minute), nil, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.RemoteAddr = "203.0.113.7:1234"
+	req.Header.Set("X-Tenant", "t1")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("first request: expected 200, got %d", rec.Code)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/", nil)
+	req.RemoteAddr = "203.0.113.7:1234"
+	req.Header.Set("X-Tenant", "t2")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("second request from same IP: expected 429, got %d", rec.Code)
+	}
+}

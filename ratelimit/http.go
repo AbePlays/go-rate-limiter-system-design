@@ -23,6 +23,8 @@ func SetTrustedProxyHops(n int) {
 	trustedProxyHops.Store(int32(n))
 }
 
+// ClientIP returns the client IP for r, honoring X-Forwarded-For only for the
+// number of trusted proxy hops configured by SetTrustedProxyHops.
 func ClientIP(r *http.Request) string {
 	if hops := int(trustedProxyHops.Load()); hops > 0 {
 		if ip, ok := forwardedIP(r.Header.Values("X-Forwarded-For"), hops); ok {

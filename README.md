@@ -232,12 +232,45 @@ Deliberately excluded v1: sliding window log (memory scales with traffic), leaky
 
 ## API Design
 
-Middleware (Go, imported by the shortener):
+Import the library package (the demo app is not part of the importable API):
 
 ```go
-rl := ratelimit.New(store, policies)
-mux.Handle("/r/", rl.Middleware("redirects", handler))
+import "github.com/AbePlays/go-rate-limiter-system-design/ratelimit"
 ```
+
+Build a policy set and mount the middleware on the routes that need limiting:
+
+```go
+floor, err := ratelimit.NewFixedWindow(600, time.Minute) // per-IP floor
+if err != nil {
+	return err // wraps ratelimit.ErrInvalidConfig
+}
+redirects, err := ratelimit.NewTokenBucket(20, 5) // burst 20, refill 5/s
+if err != nil {
+	return err
+}
+api, err := ratelimit.NewSlidingWindow(100, time.Minute)
+if err != nil {
+	return err
+}
+
+set := ratelimit.NewPolicySet(floor)
+set.Add("redirects", redirects)
+set.Add("api", api)
+
+// Public route: key per client IP.
+mux.Handle("/r/", ratelimit.PolicyMiddlewareWithKey(set, "redirects",
+	func(r *http.Request) string { return ratelimit.ClientIP(r) },
+	redirectHandler))
+
+// Authenticated route: key per account verified by your auth layer. Do not
+// trust a raw client header as identity on public routes.
+mux.Handle("/api/", ratelimit.PolicyMiddlewareWithKey(set, "api",
+	func(r *http.Request) string { return accountID(r.Context()) },
+	apiHandler))
+```
+
+`PolicyMiddleware(set, name, next)` is the shortcut that keys the named policy with `Key` (the `api_key` header when present, else client IP) and the floor with the client IP. For multi-instance shared state, construct limiters with `NewRedisFixedWindow`, `NewRedisSlidingWindow`, or `NewRedisTokenBucket` instead. Every constructor validates its config and returns `(*T, error)` (errors wrap `ratelimit.ErrInvalidConfig`). See `ratelimit/doc.go` for package docs and runnable examples.
 
 HTTP contract on every limited response:
 
