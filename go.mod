@@ -1,6 +1,6 @@
 module github.com/AbePlays/go-rate-limiter-system-design
 
-go 1.27.1
+go 1.27.5
 
 require github.com/redis/go-redis/v9 v9.22.0
 
