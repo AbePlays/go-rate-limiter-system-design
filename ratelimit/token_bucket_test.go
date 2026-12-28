@@ -3,7 +3,7 @@ package ratelimit
 import "testing"
 
 func TestBurstThenDeny(t *testing.T) {
-	tb := NewTokenBucket(5, 1)
+	tb := mustBucket(t, 5, 1)
 
 	for i := range 5 {
 		if d := tb.Allow("ip"); !d.Allowed {
@@ -18,7 +18,7 @@ func TestBurstThenDeny(t *testing.T) {
 }
 
 func TestIdleRefillsBucket(t *testing.T) {
-	tb := NewTokenBucket(5, 2)
+	tb := mustBucket(t, 5, 2)
 	now := int64(1_000_000)
 	tb.now = func() int64 { return now }
 

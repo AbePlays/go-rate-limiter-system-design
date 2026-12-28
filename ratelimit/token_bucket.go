@@ -2,6 +2,7 @@ package ratelimit
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"sync"
 	"time"
@@ -20,7 +21,10 @@ type TokenBucket struct {
 	refill   float64
 }
 
-func NewTokenBucket(capacity, refill float64, opts ...BucketOption) *TokenBucket {
+func NewTokenBucket(capacity, refill float64, opts ...BucketOption) (*TokenBucket, error) {
+	if err := validateBucket(capacity, refill); err != nil {
+		return nil, err
+	}
 	tb := &TokenBucket{
 		capacity: capacity,
 		now:      func() int64 { return time.Now().Unix() },
@@ -30,7 +34,10 @@ func NewTokenBucket(capacity, refill float64, opts ...BucketOption) *TokenBucket
 	for _, opt := range opts {
 		opt(tb)
 	}
-	return tb
+	if tb.store == nil {
+		return nil, fmt.Errorf("%w: nil store", ErrInvalidConfig)
+	}
+	return tb, nil
 }
 
 type BucketOption func(*TokenBucket)

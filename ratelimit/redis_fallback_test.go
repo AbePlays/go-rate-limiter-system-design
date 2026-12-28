@@ -12,7 +12,7 @@ func deadClient() *redis.Client {
 }
 
 func TestRedisFailOpenByDefault(t *testing.T) {
-	r := NewRedisFixedWindow(deadClient(), 2, time.Minute)
+	r := mustRedisFixed(t, deadClient(), 2, time.Minute)
 
 	d := r.Allow("ip")
 	if !d.Allowed || !d.Fallback {
@@ -24,7 +24,7 @@ func TestRedisFailOpenByDefault(t *testing.T) {
 }
 
 func TestRedisFailClosedOption(t *testing.T) {
-	r := NewRedisFixedWindow(deadClient(), 2, time.Minute)
+	r := mustRedisFixed(t, deadClient(), 2, time.Minute)
 	r.SetFailClosed(true)
 
 	d := r.Allow("ip")

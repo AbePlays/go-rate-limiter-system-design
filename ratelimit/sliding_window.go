@@ -2,6 +2,7 @@ package ratelimit
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"sync"
 	"time"
@@ -21,7 +22,10 @@ type SlidingWindow struct {
 	window time.Duration
 }
 
-func NewSlidingWindow(limit int, window time.Duration, opts ...SlidingOption) *SlidingWindow {
+func NewSlidingWindow(limit int, window time.Duration, opts ...SlidingOption) (*SlidingWindow, error) {
+	if err := validateWindow(limit, window); err != nil {
+		return nil, err
+	}
 	sw := &SlidingWindow{
 		limit:  limit,
 		window: window,
@@ -31,7 +35,10 @@ func NewSlidingWindow(limit int, window time.Duration, opts ...SlidingOption) *S
 	for _, opt := range opts {
 		opt(sw)
 	}
-	return sw
+	if sw.store == nil {
+		return nil, fmt.Errorf("%w: nil store", ErrInvalidConfig)
+	}
+	return sw, nil
 }
 
 type SlidingOption func(*SlidingWindow)

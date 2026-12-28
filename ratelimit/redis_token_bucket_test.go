@@ -5,7 +5,7 @@ import (
 )
 
 func TestRedisBucketBurstThenDeny(t *testing.T) {
-	r := NewRedisTokenBucket(testRedisClient(t), 5, 1)
+	r := mustRedisBucket(t, testRedisClient(t), 5, 1)
 
 	for range 5 {
 		if !r.Allow("ip").Allowed {
@@ -18,7 +18,7 @@ func TestRedisBucketBurstThenDeny(t *testing.T) {
 }
 
 func TestRedisBucketIdleRefills(t *testing.T) {
-	r := NewRedisTokenBucket(testRedisClient(t), 5, 2)
+	r := mustRedisBucket(t, testRedisClient(t), 5, 2)
 	now := int64(1_000_000)
 	r.now = func() int64 { return now }
 

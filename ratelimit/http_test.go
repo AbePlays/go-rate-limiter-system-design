@@ -59,7 +59,7 @@ func TestClientIPJoinsRepeatedForwardedHeaders(t *testing.T) {
 
 func TestForgedForwardedForCannotEvadeLimit(t *testing.T) {
 	SetTrustedProxyHops(0)
-	h := Middleware(NewFixedWindow(1, time.Minute), http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	h := Middleware(mustFixed(t, 1, time.Minute), http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 
 	var last int
 	for i := range 3 {
@@ -89,8 +89,8 @@ func TestHeaders(t *testing.T) {
 }
 
 func TestPolicyMiddleware(t *testing.T) {
-	set := NewPolicySet(NewFixedWindow(1, time.Minute)) // floor: 1/min per IP
-	set.Add("login", NewFixedWindow(100, time.Minute))  // roomy key policy
+	set := NewPolicySet(mustFixed(t, 1, time.Minute)) // floor: 1/min per IP
+	set.Add("login", mustFixed(t, 100, time.Minute))  // roomy key policy
 
 	reached := false
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached = true })
@@ -123,7 +123,7 @@ func TestPolicyMiddleware(t *testing.T) {
 func TestMiddleware(t *testing.T) {
 	reached := false
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached = true })
-	h := Middleware(NewFixedWindow(2, time.Minute), inner)
+	h := Middleware(mustFixed(t, 2, time.Minute), inner)
 
 	for i := range 2 {
 		rec := httptest.NewRecorder()

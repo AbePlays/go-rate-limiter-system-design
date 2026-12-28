@@ -6,7 +6,7 @@ import (
 )
 
 func TestSlidingAllowsUpToLimit(t *testing.T) {
-	sw := NewSlidingWindow(3, time.Minute)
+	sw := mustSliding(t, 3, time.Minute)
 
 	for i := range 3 {
 		if d := sw.Allow("ip"); !d.Allowed {
@@ -21,7 +21,7 @@ func TestSlidingAllowsUpToLimit(t *testing.T) {
 }
 
 func TestSlidingBoundsBoundaryBurst(t *testing.T) {
-	sw := NewSlidingWindow(10, time.Minute)
+	sw := mustSliding(t, 10, time.Minute)
 	now := int64(1_000_019)
 	sw.now = func() int64 { return now }
 
@@ -45,7 +45,7 @@ func TestSlidingBoundsBoundaryBurst(t *testing.T) {
 }
 
 func TestSlidingForgetsIdleKeys(t *testing.T) {
-	sw := NewSlidingWindow(2, time.Minute)
+	sw := mustSliding(t, 2, time.Minute)
 	now := int64(1_000_000)
 	sw.now = func() int64 { return now }
 
@@ -64,7 +64,7 @@ func TestSlidingForgetsIdleKeys(t *testing.T) {
 }
 
 func TestSlidingRemainingCountsPreviousWindow(t *testing.T) {
-	sw := NewSlidingWindow(10, time.Minute)
+	sw := mustSliding(t, 10, time.Minute)
 	now := int64(1_000_079) // last second of a window
 	sw.now = func() int64 { return now }
 

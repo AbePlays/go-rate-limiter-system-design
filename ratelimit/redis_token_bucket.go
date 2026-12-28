@@ -2,6 +2,7 @@ package ratelimit
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"strconv"
 	"time"
@@ -58,13 +59,19 @@ type RedisTokenBucket struct {
 
 // NewRedisTokenBucket leaves now nil: the Redis server clock is used. Tests
 // may set now to override it.
-func NewRedisTokenBucket(client *redis.Client, capacity, refill float64) *RedisTokenBucket {
+func NewRedisTokenBucket(client *redis.Client, capacity, refill float64) (*RedisTokenBucket, error) {
+	if client == nil {
+		return nil, fmt.Errorf("%w: nil redis client", ErrInvalidConfig)
+	}
+	if err := validateBucket(capacity, refill); err != nil {
+		return nil, err
+	}
 	return &RedisTokenBucket{
 		client:   client,
 		capacity: capacity,
 		prefix:   "rl:tb:",
 		refill:   refill,
-	}
+	}, nil
 }
 
 func (r *RedisTokenBucket) Limit() int { return int(r.capacity) }

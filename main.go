@@ -21,6 +21,16 @@ import (
 // at 5/s = 300/min), otherwise the floor silently overrides that policy.
 const ipFloorPerMinute = 600
 
+// must keeps the hardcoded policy wiring readable; an invalid policy is a
+// programming error and must fail startup.
+func must[T any](v T, err error) T {
+	if err != nil {
+		slog.Error("invalid policy config", "err", err)
+		os.Exit(1)
+	}
+	return v
+}
+
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
@@ -37,10 +47,10 @@ func main() {
 	ratelimit.SetTrustedProxyHops(hops)
 	slog.Info("client ip resolution", "trusted_proxy_hops", hops)
 
-	set := ratelimit.NewPolicySet(ratelimit.NewFixedWindow(ipFloorPerMinute, time.Minute))
-	set.Add("redirects", ratelimit.NewTokenBucket(20, 5))
-	set.Add("login", ratelimit.NewSlidingWindow(5, time.Minute))
-	set.Add("api", ratelimit.NewSlidingWindow(100, time.Minute))
+	set := ratelimit.NewPolicySet(must(ratelimit.NewFixedWindow(ipFloorPerMinute, time.Minute)))
+	set.Add("redirects", must(ratelimit.NewTokenBucket(20, 5)))
+	set.Add("login", must(ratelimit.NewSlidingWindow(5, time.Minute)))
+	set.Add("api", must(ratelimit.NewSlidingWindow(100, time.Minute)))
 	backend := "in-memory"
 	if url := os.Getenv("REDIS_URL"); url != "" {
 		opt, err := redis.ParseURL(url)
@@ -53,10 +63,10 @@ func main() {
 			slog.Error("redis unreachable", "err", err)
 			os.Exit(1)
 		}
-		set = ratelimit.NewPolicySet(ratelimit.NewRedisFixedWindow(client, ipFloorPerMinute, time.Minute))
-		set.Add("redirects", ratelimit.NewRedisTokenBucket(client, 20, 5))
-		set.Add("login", ratelimit.NewRedisSlidingWindow(client, 5, time.Minute))
-		set.Add("api", ratelimit.NewRedisSlidingWindow(client, 100, time.Minute))
+		set = ratelimit.NewPolicySet(must(ratelimit.NewRedisFixedWindow(client, ipFloorPerMinute, time.Minute)))
+		set.Add("redirects", must(ratelimit.NewRedisTokenBucket(client, 20, 5)))
+		set.Add("login", must(ratelimit.NewRedisSlidingWindow(client, 5, time.Minute)))
+		set.Add("api", must(ratelimit.NewRedisSlidingWindow(client, 100, time.Minute)))
 		backend = "redis"
 	}
 	slog.Info("policy backend", "backend", backend)

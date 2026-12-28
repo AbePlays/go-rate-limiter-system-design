@@ -6,7 +6,7 @@ import (
 )
 
 func TestRedisSlidingBoundsBoundaryBurst(t *testing.T) {
-	r := NewRedisSlidingWindow(testRedisClient(t), 10, time.Minute)
+	r := mustRedisSliding(t, testRedisClient(t), 10, time.Minute)
 	now := int64(1_000_019)
 	r.now = func() int64 { return now }
 
@@ -30,7 +30,7 @@ func TestRedisSlidingBoundsBoundaryBurst(t *testing.T) {
 }
 
 func TestRedisSlidingRemainingCountsPreviousWindow(t *testing.T) {
-	r := NewRedisSlidingWindow(testRedisClient(t), 10, time.Minute)
+	r := mustRedisSliding(t, testRedisClient(t), 10, time.Minute)
 	now := int64(1_000_079) // last second of a window
 	r.now = func() int64 { return now }
 

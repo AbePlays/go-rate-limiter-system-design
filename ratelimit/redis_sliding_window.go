@@ -2,6 +2,7 @@ package ratelimit
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -47,13 +48,19 @@ type RedisSlidingWindow struct {
 	failClosed bool
 }
 
-func NewRedisSlidingWindow(client *redis.Client, limit int, window time.Duration) *RedisSlidingWindow {
+func NewRedisSlidingWindow(client *redis.Client, limit int, window time.Duration) (*RedisSlidingWindow, error) {
+	if client == nil {
+		return nil, fmt.Errorf("%w: nil redis client", ErrInvalidConfig)
+	}
+	if err := validateWindow(limit, window); err != nil {
+		return nil, err
+	}
 	return &RedisSlidingWindow{
 		client: client,
 		limit:  limit,
 		prefix: "rl:sw:",
 		window: window,
-	}
+	}, nil
 }
 
 func (r *RedisSlidingWindow) Limit() int { return r.limit }

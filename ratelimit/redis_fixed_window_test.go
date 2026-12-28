@@ -21,7 +21,7 @@ func testRedisClient(t *testing.T) *redis.Client {
 }
 
 func TestRedisFixedWindowAllowsThenDenies(t *testing.T) {
-	r := NewRedisFixedWindow(testRedisClient(t), 2, time.Minute)
+	r := mustRedisFixed(t, testRedisClient(t), 2, time.Minute)
 
 	if !r.Allow("ip").Allowed || !r.Allow("ip").Allowed {
 		t.Fatal("expected first two allowed")
@@ -32,7 +32,7 @@ func TestRedisFixedWindowAllowsThenDenies(t *testing.T) {
 }
 
 func TestRedisFixedWindowConcurrentAdmitsBounded(t *testing.T) {
-	r := NewRedisFixedWindow(testRedisClient(t), 50, time.Minute)
+	r := mustRedisFixed(t, testRedisClient(t), 50, time.Minute)
 
 	var admitted atomic.Int64
 	var wg sync.WaitGroup

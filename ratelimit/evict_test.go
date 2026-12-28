@@ -49,7 +49,7 @@ func TestMemStoreExpiry(t *testing.T) {
 }
 
 func TestLimiterMapStaysBounded(t *testing.T) {
-	fw := NewFixedWindow(1000, time.Minute, WithFixedStore(NewMemStore(10, nil)))
+	fw := mustFixed(t, 1000, time.Minute, WithFixedStore(NewMemStore(10, nil)))
 
 	for i := range 25 {
 		fw.Allow(string(rune('a' + i)))

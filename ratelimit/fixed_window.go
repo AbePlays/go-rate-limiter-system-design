@@ -2,6 +2,7 @@ package ratelimit
 
 import (
 	"encoding/json"
+	"fmt"
 	"sync"
 	"time"
 )
@@ -27,7 +28,10 @@ type FixedWindow struct {
 	now    func() int64
 }
 
-func NewFixedWindow(limit int, window time.Duration, opts ...FixedOption) *FixedWindow {
+func NewFixedWindow(limit int, window time.Duration, opts ...FixedOption) (*FixedWindow, error) {
+	if err := validateWindow(limit, window); err != nil {
+		return nil, err
+	}
 	fw := &FixedWindow{
 		limit:  limit,
 		window: window,
@@ -37,7 +41,10 @@ func NewFixedWindow(limit int, window time.Duration, opts ...FixedOption) *Fixed
 	for _, opt := range opts {
 		opt(fw)
 	}
-	return fw
+	if fw.store == nil {
+		return nil, fmt.Errorf("%w: nil store", ErrInvalidConfig)
+	}
+	return fw, nil
 }
 
 type FixedOption func(*FixedWindow)
