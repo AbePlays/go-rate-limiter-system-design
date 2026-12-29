@@ -1,0 +1,26 @@
+meta {
+  name: Demo Unknown Policy (form)
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/
+  body: formUrlEncoded
+  auth: none
+}
+
+headers {
+  Content-Type: application/x-www-form-urlencoded
+}
+
+body:form-urlencoded {
+  policy: no-such-policy
+  key: bruno-demo
+  action: single
+}
+
+script:post-response {
+  expect(res.getStatus()).to.equal(400);
+  expect(res.getBody()).to.include("unknown policy");
+}

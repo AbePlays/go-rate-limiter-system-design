@@ -1,0 +1,17 @@
+meta {
+  name: Demo UI
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/
+  body: none
+  auth: none
+}
+
+script:post-response {
+  expect(res.getStatus()).to.equal(200);
+  expect(res.getHeader("Content-Type")).to.include("text/html");
+  expect(res.getBody()).to.include("Burst");
+}

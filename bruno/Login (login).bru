@@ -1,0 +1,31 @@
+meta {
+  name: Login (login)
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/login
+  body: none
+  auth: none
+}
+
+docs {
+  Middleware route, "login" policy: sliding window 5/min per IP,
+  fail-closed. Sending this more than 5 times in a minute returns 429
+  with Retry-After. In-memory mode resets when the app restarts; Redis
+  mode resets after the window.
+}
+
+script:post-response {
+  const status = res.getStatus();
+  expect([200, 429]).to.include(status);
+  expect(res.getHeader("X-RateLimit-Limit")).to.equal("5");
+  expect(res.getHeader("X-RateLimit-Remaining")).to.be.a("string");
+  expect(res.getHeader("X-RateLimit-Reset")).to.be.a("string");
+  if (status === 429) {
+    expect(res.getHeader("Retry-After")).to.be.a("string");
+  } else {
+    expect(res.getBody()).to.include("login attempt accepted");
+  }
+}

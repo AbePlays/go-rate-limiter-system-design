@@ -1,0 +1,29 @@
+meta {
+  name: API Links (IP key)
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/links
+  body: none
+  auth: none
+}
+
+docs {
+  Middleware route, "api" policy: sliding window 100/min, fail-closed.
+  Without a Bearer token the policy key is the client IP.
+}
+
+script:post-response {
+  const status = res.getStatus();
+  expect([201, 429]).to.include(status);
+  expect(res.getHeader("X-RateLimit-Limit")).to.equal("100");
+  expect(res.getHeader("X-RateLimit-Remaining")).to.be.a("string");
+  expect(res.getHeader("X-RateLimit-Reset")).to.be.a("string");
+  if (status === 429) {
+    expect(res.getHeader("Retry-After")).to.be.a("string");
+  } else {
+    expect(res.getBody().code).to.equal("demo");
+  }
+}

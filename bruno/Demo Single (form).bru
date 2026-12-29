@@ -1,0 +1,31 @@
+meta {
+  name: Demo Single (form)
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/
+  body: formUrlEncoded
+  auth: none
+}
+
+headers {
+  Content-Type: application/x-www-form-urlencoded
+}
+
+body:form-urlencoded {
+  policy: redirects
+  key: bruno-demo
+  action: single
+}
+
+docs {
+  Posts to the demo UI form. This bypasses the real middleware, so it
+  returns HTML and no X-RateLimit-* headers.
+}
+
+script:post-response {
+  expect(res.getStatus()).to.equal(200);
+  expect(res.getBody()).to.include("Verdict");
+}

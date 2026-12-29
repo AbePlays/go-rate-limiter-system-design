@@ -1,0 +1,26 @@
+meta {
+  name: Health Check
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/healthz
+  body: none
+  auth: none
+}
+
+docs {
+  Returns JSON status/backend. Still HTTP 200 with status "degraded"
+  when Redis is unreachable at boot.
+}
+
+script:post-response {
+  expect(res.getStatus()).to.equal(200);
+  const body = res.getBody();
+  expect(["ok", "degraded"]).to.include(body.status);
+  expect(["in-memory", "redis"]).to.include(body.backend);
+  if (body.backend === "redis") {
+    expect(["up", "down"]).to.include(body.redis);
+  }
+}

@@ -1,0 +1,30 @@
+meta {
+  name: Demo Burst (form)
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/
+  body: formUrlEncoded
+  auth: none
+}
+
+headers {
+  Content-Type: application/x-www-form-urlencoded
+}
+
+body:form-urlencoded {
+  policy: login
+  key: burst-demo
+  action: burst
+}
+
+docs {
+  One POST fans out 20 internal Allow calls and renders all outcomes.
+}
+
+script:post-response {
+  expect(res.getStatus()).to.equal(200);
+  expect(res.getBody()).to.include("admitted");
+}
